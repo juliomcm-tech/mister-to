@@ -5,7 +5,7 @@
    Dados: ESPN (grátis, sem token). Só vai à internet quando carregas em 🔄.
    Tudo fica guardado no telemóvel (localStorage, chaves «to_…»).
    ===================================================================== */
-const APP_VER = '3.3.2';
+const APP_VER = '3.3.3';
 
 /* ---------- utilitários ---------- */
 const $ = s => document.querySelector(s);
@@ -186,7 +186,7 @@ async function refresh() {
       const ok = await fetchMonth(ym);
       if (!ok) { fails++; continue; }
       const endM = ymdAdd(ym + String(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(4, 6), 0)).getUTCDate()).padStart(2, '0'), 3);
-      DB.months[ym] = { t: Date.now(), done: T > endM };
+      DB.months[ym] = { t: Date.now(), done: T > endM && !stuckBetween(ym + '01', ym + String(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(4, 6), 0)).getUTCDate()).padStart(2, '0')) };
     }
     // ontem, hoje e amanhã: pedido a pedido (resultados finais e odds frescas)
     for (const d of [ymdAdd(T, -1), T, tom]) {
@@ -437,6 +437,21 @@ function outcome(b, g) {
   else d = b.sel === 'o' ? hs + as - b.line : b.line - (hs + as);
   return d > 0 ? 'won' : d < 0 ? 'lost' : 'push';
 }
+
+/* ===== robustez: nenhuma aposta fica presa para sempre =====
+   jogo acabado mas impossível de conferir (falta um dado da ESPN, mercado sem regra) → anula ao fim de 5 dias;
+   jogo que nunca chegou a «acabado» → anula ao fim de 10 dias (a aposta volta para a banca) */
+outcome = (function (prev) { return function (b, g) {
+  const r = prev(b, g); if (r != null || !g || !g.d) return r;
+  const age = Date.now() - Date.parse(g.d);
+  if (g.s === 'post' && age > 5 * 864e5) return 'void';
+  if (g.s !== 'post' && age > 10 * 864e5) return 'void';
+  return r;
+}; })(outcome);
+/* um dia (ou bloco de dias) só fica «feito» quando todos os jogos dele já acabaram — senão volta a ser pedido à ESPN
+   (até 30 dias para trás), para um resultado que veio atrasado não deixar jogos e apostas pendurados */
+const stuckBetween = (a, b) => { const t0 = Date.parse(a.slice(0, 4) + '-' + a.slice(4, 6) + '-' + a.slice(6, 8) + 'T00:00:00Z') - 12 * 3600e3, t1 = Date.parse(b.slice(0, 4) + '-' + b.slice(4, 6) + '-' + b.slice(6, 8) + 'T23:59:59Z') + 12 * 3600e3, now = Date.now();
+  return Object.values(DB.games).some(g => { const t = Date.parse(g.d); return t >= t0 && t <= t1 && t < now - 6 * 3600e3 && t > now - 30 * 864e5 && g.s !== 'post' && g.s !== 'off'; }); };
 /* múltipla: cada seleção com o seu jogo; uma perdida → perdida; devolvidas contam odd 1 */
 function newMulti(acc, legs, stake, extra) {
   const odd = r2(legs.reduce((a, l) => a * l.odd, 1));
