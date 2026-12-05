@@ -5,7 +5,7 @@
    Dados: ESPN (grátis, sem token). Só vai à internet quando carregas em 🔄.
    Tudo fica guardado no telemóvel (localStorage, chaves «to_…»).
    ===================================================================== */
-const APP_VER = '3.3.3';
+const APP_VER = '3.3.4';
 
 /* ---------- utilitários ---------- */
 const $ = s => document.querySelector(s);
